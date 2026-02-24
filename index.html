@@ -1,0 +1,1184 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Command Center | USMLE</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+
+    <link rel="manifest" href="./manifest.json">
+    <meta name="theme-color" content="#2563eb">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="USMLE Pro">
+    <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/3063/3063176.png">
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&family=Noto+Sans+Arabic:wght@400;700;900&display=swap');
+        body {
+            font-family: 'Noto Sans Arabic', 'Plus Jakarta Sans', sans-serif;
+            background-color: #f8fafc;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            overflow-x: hidden;
+        }
+        .stopwatch-glow { text-shadow: 0 0 20px rgba(59, 130, 246, 0.4); }
+        .animate-slide-in { animation: slideIn 0.3s ease-out forwards; }
+        .animate-bounce-slow { animation: bounce 2s infinite; }
+        @keyframes slideIn { from { transform: translateY(-100%) translateX(-50%); opacity: 0; } to { transform: translateY(0) translateX(-50%); opacity: 1; } }
+        @keyframes bounce { 0%, 100% { transform: translateY(-5%); } 50% { transform: translateY(5%); } }
+        ::-webkit-scrollbar { display: none; }
+        * { scrollbar-width: none; }
+        .custom-scrollbar::-webkit-scrollbar { display: block; width: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background-color: #cbd5e1; border-radius: 10px; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel" data-type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+        import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+        const { useState, useEffect, useRef, useMemo } = React;
+
+        // -------------------------------------------------------------------------
+        // ⚙️ إعدادات فايربيس (Firebase Config)
+        // -------------------------------------------------------------------------
+        const firebaseConfig = {
+            apiKey: "YOUR_API_KEY_HERE",
+            authDomain: "YOUR_PROJECT.firebaseapp.com",
+            projectId: "YOUR_PROJECT_ID",
+            storageBucket: "YOUR_PROJECT.appspot.com",
+            messagingSenderId: "YOUR_SENDER_ID",
+            appId: "YOUR_APP_ID"
+        };
+
+        let auth, db, provider;
+        const isFirebaseConfigured = firebaseConfig.apiKey !== "YOUR_API_KEY_HERE";
+        
+        if (isFirebaseConfigured) {
+            const app = initializeApp(firebaseConfig);
+            auth = getAuth(app);
+            db = getFirestore(app);
+            provider = new GoogleAuthProvider();
+        }
+
+        // --- بيانات UWorld المستخرجة من الـ PDF ---
+        const UWORLD_DATA = [
+            { system: "Allergy & Immunology", total: 108, topics: [
+                { id: "ai_1", name: "Anaphylaxis and allergic reactions", q: 19 },
+                { id: "ai_2", name: "Autoimmune diseases", q: 13 },
+                { id: "ai_3", name: "Transplant medicine", q: 7 },
+                { id: "ai_4", name: "Immune deficiencies", q: 23 },
+                { id: "ai_5", name: "Principles of immunology", q: 25 },
+                { id: "ai_6", name: "Miscellaneous", q: 21 }
+            ]},
+            { system: "Dermatology", total: 100, topics: [
+                { id: "derm_1", name: "Skin and soft tissue infections", q: 19 },
+                { id: "derm_2", name: "Skin tumors and lesions", q: 32 },
+                { id: "derm_3", name: "Normal structure and function", q: 6 },
+                { id: "derm_4", name: "Inflammatory & bullous diseases", q: 28 },
+                { id: "derm_5", name: "Disorders of epidermal appendages", q: 11 },
+                { id: "derm_6", name: "Miscellaneous", q: 4 }
+            ]},
+            { system: "Cardiovascular System", total: 414, topics: [
+                { id: "cv_1", name: "Congenital heart disease", q: 32 },
+                { id: "cv_2", name: "Aortic and peripheral artery diseases", q: 38 },
+                { id: "cv_3", name: "Coronary heart disease", q: 47 },
+                { id: "cv_4", name: "Valvular heart diseases", q: 47 },
+                { id: "cv_5", name: "Myopericardial diseases", q: 52 },
+                { id: "cv_6", name: "Cardiac arrhythmias", q: 50 },
+                { id: "cv_7", name: "Hypertension", q: 24 },
+                { id: "cv_8", name: "Heart failure and shock", q: 44 },
+                { id: "cv_9", name: "Normal structure and function", q: 55 },
+                { id: "cv_10", name: "Cardiovascular drugs", q: 16 },
+                { id: "cv_11", name: "Miscellaneous", q: 9 }
+            ]},
+            { system: "Pulmonary & Critical Care", total: 265, topics: [
+                { id: "pul_1", name: "Pulmonary infections", q: 62 },
+                { id: "pul_2", name: "Obstructive lung disease", q: 48 },
+                { id: "pul_3", name: "Pulmonary vascular disease", q: 23 },
+                { id: "pul_4", name: "Normal structure and function", q: 25 },
+                { id: "pul_5", name: "Critical care medicine", q: 40 },
+                { id: "pul_6", name: "Lung cancer", q: 10 },
+                { id: "pul_7", name: "Interstitial lung disease", q: 26 },
+                { id: "pul_8", name: "Congenital/developmental", q: 9 },
+                { id: "pul_9", name: "Miscellaneous & Sleep", q: 22 }
+            ]},
+            { system: "Gastrointestinal & Nutrition", total: 307, topics: [
+                { id: "gi_1", name: "Hepatic disorders", q: 59 },
+                { id: "gi_2", name: "Biliary tract disorders", q: 17 },
+                { id: "gi_3", name: "Tumors of the GI tract", q: 27 },
+                { id: "gi_4", name: "Disorders of nutrition", q: 19 },
+                { id: "gi_5", name: "Intestinal & colorectal disorders", q: 66 },
+                { id: "gi_6", name: "Gastroesophageal disorders", q: 45 },
+                { id: "gi_7", name: "Pancreatic disorders", q: 17 },
+                { id: "gi_8", name: "Normal structure & congenital", q: 43 },
+                { id: "gi_9", name: "Miscellaneous", q: 14 }
+            ]},
+            { system: "Hematology & Oncology", total: 230, topics: [
+                { id: "hem_1", name: "Hemostasis and thrombosis", q: 36 },
+                { id: "hem_2", name: "White blood cell disorders", q: 48 },
+                { id: "hem_3", name: "Platelet disorders", q: 15 },
+                { id: "hem_4", name: "Red blood cell disorders", q: 85 },
+                { id: "hem_5", name: "Principles of oncology", q: 22 },
+                { id: "hem_6", name: "Normal structure & Misc", q: 24 }
+            ]},
+            { system: "Renal, Urinary & Electrolytes", total: 224, topics: [
+                { id: "ren_1", name: "Glomerular diseases", q: 39 },
+                { id: "ren_2", name: "Congenital & Cystic diseases", q: 24 },
+                { id: "ren_3", name: "Neoplasms", q: 12 },
+                { id: "ren_4", name: "Chronic kidney disease", q: 14 },
+                { id: "ren_5", name: "Fluid, electrolytes, acid-base", q: 38 },
+                { id: "ren_6", name: "Acute kidney injury", q: 22 },
+                { id: "ren_7", name: "Nephrolithiasis & obstruction", q: 16 },
+                { id: "ren_8", name: "Normal structure & Misc", q: 59 }
+            ]},
+            { system: "Nervous System", total: 398, topics: [
+                { id: "neuro_1", name: "Cerebrovascular disease", q: 62 },
+                { id: "neuro_2", name: "Neurodegenerative & dementias", q: 34 },
+                { id: "neuro_3", name: "Disorders of peripheral nerves/muscles", q: 69 },
+                { id: "neuro_4", name: "CNS infections", q: 30 },
+                { id: "neuro_5", name: "Seizures and epilepsy", q: 19 },
+                { id: "neuro_6", name: "Congenital anomalies", q: 34 },
+                { id: "neuro_7", name: "Normal structure and function", q: 48 },
+                { id: "neuro_8", name: "Tumors of the nervous system", q: 17 },
+                { id: "neuro_9", name: "Spinal cord & Demyelinating", q: 23 },
+                { id: "neuro_10", name: "Headache, Sleep, Trauma, Anesthesia, Misc", q: 62 }
+            ]},
+            { system: "Rheumatology & Orthopedics", total: 166, topics: [
+                { id: "msk_1", name: "Arthritis and spondyloarthropathies", q: 38 },
+                { id: "msk_2", name: "Autoimmune & vasculitides", q: 25 },
+                { id: "msk_3", name: "Bone/joint injuries & infections", q: 34 },
+                { id: "msk_4", name: "Metabolic bone disorders", q: 14 },
+                { id: "msk_5", name: "Normal structure & Misc", q: 55 }
+            ]},
+            { system: "Infectious Diseases", total: 270, topics: [
+                { id: "id_1", name: "Viral infections", q: 43 },
+                { id: "id_2", name: "HIV and sexually transmitted", q: 42 },
+                { id: "id_3", name: "Parasitic and helminthic", q: 26 },
+                { id: "id_4", name: "Fungal infections", q: 12 },
+                { id: "id_5", name: "Bacterial infections", q: 111 },
+                { id: "id_6", name: "Antimicrobial drugs", q: 23 },
+                { id: "id_7", name: "Infection control & Misc", q: 13 }
+            ]},
+            { system: "Endocrine, Diabetes & Metabolism", total: 199, topics: [
+                { id: "endo_1", name: "Hypothalamus and pituitary", q: 13 },
+                { id: "endo_2", name: "Reproductive endocrinology", q: 21 },
+                { id: "endo_3", name: "Endocrine tumors", q: 26 },
+                { id: "endo_4", name: "Adrenal disorders", q: 11 },
+                { id: "endo_5", name: "Diabetes mellitus", q: 49 },
+                { id: "endo_6", name: "Thyroid disorders", q: 34 },
+                { id: "endo_7", name: "Normal structure & Misc", q: 45 }
+            ]},
+            { system: "Reproductive (Female/Male) & Pregnancy", total: 190, topics: [
+                { id: "rep_1", name: "Female: Tumors and lesions", q: 26 },
+                { id: "rep_2", name: "Female: Infections & Misc", q: 54 },
+                { id: "rep_3", name: "Male: Disorders & Normal", q: 51 },
+                { id: "rep_4", name: "Pregnancy, Childbirth & Puerperium", q: 59 }
+            ]},
+            { system: "Biostats, Psych, Social & Basic Sciences", total: 553, topics: [
+                { id: "bs_1", name: "Biostatistics & Epidemiology", q: 120 },
+                { id: "bs_2", name: "Psychiatric & Behavioral", q: 179 },
+                { id: "bs_3", name: "Poisoning & Toxicology", q: 33 },
+                { id: "bs_4", name: "Social Sciences (Ethics/Legal)", q: 109 },
+                { id: "bs_5", name: "Biochemistry (Principles)", q: 65 },
+                { id: "bs_6", name: "Genetics (Principles)", q: 62 },
+                { id: "bs_7", name: "Microbiology, Path & Pharm (Principles)", q: 114 }
+            ]}
+        ];
+
+        const CountdownTimer = ({ targetDate }) => {
+            const calculateTimeLeft = () => {
+                const difference = +targetDate - +new Date();
+                let timeLeft = {};
+                if (difference > 0) {
+                    timeLeft = {
+                        days: Math.floor(difference / (1000 * 60 * 60 * 24)),
+                        hours: Math.floor((difference / (1000 * 60 * 60)) % 24),
+                        minutes: Math.floor((difference / 1000 / 60) % 60),
+                        seconds: Math.floor((difference / 1000) % 60)
+                    };
+                } else {
+                    timeLeft = { days: 0, hours: 0, minutes: 0, seconds: 0 };
+                }
+                return timeLeft;
+            };
+
+            const [timeLeft, setTimeLeft] = useState(calculateTimeLeft());
+
+            useEffect(() => {
+                const timer = setInterval(() => {
+                    setTimeLeft(calculateTimeLeft());
+                }, 1000);
+                return () => clearInterval(timer);
+            }, [targetDate]);
+
+            return (
+                <section className="bg-gradient-to-r from-blue-600 to-indigo-700 text-white p-6 rounded-[2rem] shadow-lg flex flex-col md:flex-row items-center justify-between gap-4">
+                    <div className="text-center md:text-right">
+                        <h3 className="font-black text-lg flex items-center justify-center md:justify-start gap-2">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+                            العد التنازلي للامتحان
+                        </h3>
+                        <p className="text-blue-200 text-xs mt-1">15 يوليو 2026</p>
+                    </div>
+                    <div className="flex items-center gap-2 md:gap-3 text-center" dir="ltr">
+                        <div className="bg-white/20 rounded-xl p-2 w-16 backdrop-blur-sm border border-white/10">
+                            <span className="block text-2xl font-black tabular-nums">{timeLeft.days}</span>
+                            <span className="text-[9px] uppercase tracking-wider text-blue-200">Days</span>
+                        </div>
+                        <span className="text-xl font-black text-blue-300">:</span>
+                        <div className="bg-white/20 rounded-xl p-2 w-14 backdrop-blur-sm border border-white/10">
+                            <span className="block text-2xl font-black tabular-nums">{timeLeft.hours.toString().padStart(2, '0')}</span>
+                            <span className="text-[9px] uppercase tracking-wider text-blue-200">Hrs</span>
+                        </div>
+                        <span className="text-xl font-black text-blue-300">:</span>
+                        <div className="bg-white/20 rounded-xl p-2 w-14 backdrop-blur-sm border border-white/10">
+                            <span className="block text-2xl font-black tabular-nums">{timeLeft.minutes.toString().padStart(2, '0')}</span>
+                            <span className="text-[9px] uppercase tracking-wider text-blue-200">Min</span>
+                        </div>
+                        <span className="text-xl font-black text-blue-300">:</span>
+                        <div className="bg-white/20 rounded-xl p-2 w-14 backdrop-blur-sm border border-white/10">
+                            <span className="block text-2xl font-black tabular-nums">{timeLeft.seconds.toString().padStart(2, '0')}</span>
+                            <span className="text-[9px] uppercase tracking-wider text-blue-200">Sec</span>
+                        </div>
+                    </div>
+                </section>
+            );
+        };
+
+        const App = () => {
+            const CONFIG = {
+                startDate: new Date('2026-02-18'),
+                targetDate: new Date('2026-07-15'), 
+                totalBnB: 2000, 
+                totalUW: 3800,
+                totalClinicalTasks: 16 * 7 * 4,
+                levelThreshold: 1000,
+                xpPerPage: 10,
+                xpPerQuestion: 25,
+                xpPerRandomQuestion: 15,
+                estimatedMaxLevel: 158 
+            };
+
+            const TOTAL_DAYS = useMemo(() => Math.ceil((CONFIG.targetDate - CONFIG.startDate) / (1000 * 60 * 60 * 24)), []);
+
+            const INITIAL_TASKS = [
+                { id: 1, category: 'USMLE', title: 'USMLE Base Block 1', goal: 'هدف: 6 صفحات', duration: 80, xp: 80, inputType: 'pages', defaultVal: 6 },
+                { id: 2, category: 'USMLE', title: 'USMLE Base Block 2', goal: 'هدف: 6 صفحات', duration: 80, xp: 80, inputType: 'pages', defaultVal: 6 },
+                { id: 3, category: 'USMLE', title: 'حل ما تمت مذاكرته أمس (40 min)', goal: 'مراجعة USMLE', duration: 40, xp: 40 },
+                { id: 4, category: 'Clinical', title: 'Clinical Block 1 - نظري', goal: 'مذاكرة كلينيكال', duration: 80, xp: 80 },
+                { id: 5, category: 'Clinical', title: 'Clinical Block 2 - عملي', goal: 'مذاكرة كلينيكال', duration: 80, xp: 80 },
+                { id: 6, category: 'Clinical', title: 'مراجعة Clinical أمس (40 min)', goal: 'مراجعة الكلينيكال', duration: 40, xp: 40 },
+                { id: 7, category: 'Review', title: 'ANKI (Prev Blocks)', goal: 'تكرار متباعد', duration: 60, xp: 60 },
+                { id: 8, category: 'Clinical', title: 'Clinical Daily ANKI', goal: 'مراجعة مركزة', duration: 30, xp: 30 },
+                { id: 9, category: 'UWorld', title: 'UW Block 1', goal: 'هدف: 7 أسئلة', duration: 50, xp: 50, inputType: 'questions', defaultVal: 7 },
+                { id: 10, category: 'UWorld', title: 'UW Block 2', goal: 'هدف: 7 أسئلة', duration: 50, xp: 50, inputType: 'questions', defaultVal: 7 },
+                { id: 11, category: 'UWorld', title: 'UW Block 3', goal: 'هدف: 7 أسئلة', duration: 50, xp: 50, inputType: 'questions', defaultVal: 7 },
+                { id: 12, category: 'UWorld', title: 'UW Block 4 (Random)', goal: 'هدف: 7 أسئلة', duration: 50, xp: 50, inputType: 'questions', defaultVal: 7 },
+            ];
+
+            const INITIAL_STATS = {
+                xpBalance: 0,
+                xpTotal: 0,
+                streak: 0,
+                pagesRead: 0,
+                totalUWDone: 0,
+                uwSecondPass: 0,
+                totalClinicalDone: 0,
+                daysElapsed: 0,
+                dailyBet: { active: false, wager: 500, target: 500, earnedToday: 0 }
+            };
+
+            const [user, setUser] = useState(null);
+            const [userStats, setUserStats] = useState(INITIAL_STATS);
+            const [dailyTasks, setDailyTasks] = useState(INITIAL_TASKS.map(t => ({ ...t, completed: false })));
+            const [stopwatchTime, setStopwatchTime] = useState(0);
+            const [journalEntries, setJournalEntries] = useState([]);
+            const [missions, setMissions] = useState([]); 
+            
+            const [uwTopics, setUwTopics] = useState(() => {
+                try {
+                    const saved = localStorage.getItem('usmle_uwtopics_v12');
+                    return saved ? JSON.parse(saved) : {};
+                } catch(e) { return {}; }
+            });
+            const [expandedUWSystems, setExpandedUWSystems] = useState({});
+
+            const [uwordableItems, setUwordableItems] = useState(() => {
+                try {
+                    const saved = localStorage.getItem('usmle_uwordable_v12');
+                    return saved ? JSON.parse(saved) : [];
+                } catch(e) { return []; }
+            });
+            const [uworldedItems, setUworldedItems] = useState(() => {
+                try {
+                    const saved = localStorage.getItem('usmle_uworlded_v12');
+                    return saved ? JSON.parse(saved) : [];
+                } catch(e) { return []; }
+            });
+
+            const [isResetConfirming, setIsResetConfirming] = useState(false);
+            const [notification, setNotification] = useState(null);
+            const [showSettings, setShowSettings] = useState(false);
+            const [noteInput, setNoteInput] = useState("");
+            const [missionInputUSMLE, setMissionInputUSMLE] = useState("");
+            const [missionInputClinical, setMissionInputClinical] = useState("");
+            const [uwordableInput, setUwordableInput] = useState("");
+            const [uworldedInput, setUworldedInput] = useState("");
+            
+            const [isDataLoaded, setIsDataLoaded] = useState(false);
+
+            const audioCtx = useRef(null);
+            const playSound = (type) => {
+                if (!audioCtx.current) audioCtx.current = new (window.AudioContext || window.webkitAudioContext)();
+                const ctx = audioCtx.current; const now = ctx.currentTime;
+                if (type === 'success') {
+                    const notes = [440, 554, 659, 880];
+                    notes.forEach((freq, i) => {
+                        const osc = ctx.createOscillator(); const gain = ctx.createGain();
+                        osc.connect(gain); gain.connect(ctx.destination);
+                        osc.type = 'sine'; osc.frequency.value = freq;
+                        const startTime = now + i * 0.1;
+                        gain.gain.setValueAtTime(0, startTime); gain.gain.linearRampToValueAtTime(0.2, startTime + 0.05); gain.gain.linearRampToValueAtTime(0, startTime + 0.15);
+                        osc.start(startTime); osc.stop(startTime + 0.15);
+                    });
+                } else if (type === 'error') {
+                    const osc = ctx.createOscillator(); const gain = ctx.createGain();
+                    osc.connect(gain); gain.connect(ctx.destination);
+                    osc.type = 'sawtooth'; osc.frequency.setValueAtTime(150, now); osc.frequency.linearRampToValueAtTime(100, now + 0.2);
+                    gain.gain.setValueAtTime(0.3, now); gain.gain.linearRampToValueAtTime(0.01, now + 0.2);
+                    osc.start(now); osc.stop(now + 0.2);
+                } else if (type === 'reward') {
+                    const osc = ctx.createOscillator(); const gain = ctx.createGain();
+                    osc.connect(gain); gain.connect(ctx.destination);
+                    osc.type = 'triangle'; osc.frequency.setValueAtTime(600, now); osc.frequency.setValueAtTime(800, now + 0.1); osc.frequency.setValueAtTime(1200, now + 0.2);
+                    gain.gain.setValueAtTime(0.2, now); gain.gain.linearRampToValueAtTime(0.01, now + 0.4);
+                    osc.start(now); osc.stop(now + 0.4);
+                }
+            };
+
+            useEffect(() => {
+                const loadLocal = () => {
+                    try {
+                        const savedStats = localStorage.getItem('usmle_pwa_ultra_v12');
+                        if (savedStats) { const parsed = JSON.parse(savedStats); setUserStats({ ...INITIAL_STATS, ...parsed, dailyBet: parsed.dailyBet || INITIAL_STATS.dailyBet }); }
+                        
+                        const savedTasks = localStorage.getItem('usmle_tasks_ultra_v12');
+                        if (savedTasks) {
+                            const parsedTasks = JSON.parse(savedTasks);
+                            setDailyTasks(INITIAL_TASKS.map(initT => { const savedT = parsedTasks.find(t => t.id === initT.id); return savedT ? { ...initT, ...savedT } : { ...initT, completed: false, inputValue: initT.defaultVal || 0, recordedValue: 0 }; }));
+                        }
+                        
+                        const savedSW = localStorage.getItem('usmle_sw_ultra_v12'); if (savedSW) setStopwatchTime(parseInt(savedSW));
+                        const savedJournal = localStorage.getItem('usmle_journal_v12'); if (savedJournal) setJournalEntries(JSON.parse(savedJournal));
+                        const savedMissions = localStorage.getItem('usmle_missions_v12'); if (savedMissions) setMissions(JSON.parse(savedMissions));
+                        const savedUwTopics = localStorage.getItem('usmle_uwtopics_v12'); if (savedUwTopics) setUwTopics(JSON.parse(savedUwTopics));
+                        const savedUwordable = localStorage.getItem('usmle_uwordable_v12'); if (savedUwordable) setUwordableItems(JSON.parse(savedUwordable));
+                        const savedUworlded = localStorage.getItem('usmle_uworlded_v12'); if (savedUworlded) setUworldedItems(JSON.parse(savedUworlded));
+                        
+                        setIsDataLoaded(true);
+                    } catch (e) { setIsDataLoaded(true); }
+                };
+                loadLocal();
+            }, []);
+
+            useEffect(() => {
+                if (!isFirebaseConfigured) return;
+                const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+                    setUser(currentUser);
+                    if (currentUser) {
+                        const unsubDoc = onSnapshot(doc(db, "users", currentUser.uid), (docSnap) => {
+                            if (docSnap.exists()) {
+                                const data = docSnap.data();
+                                if (data.stats) setUserStats({ ...INITIAL_STATS, ...data.stats, dailyBet: data.stats.dailyBet || INITIAL_STATS.dailyBet });
+                                if (data.tasks) setDailyTasks(data.tasks);
+                                if (data.journal) setJournalEntries(data.journal);
+                                if (data.missions) setMissions(data.missions);
+                                if (data.uwTopics) setUwTopics(data.uwTopics);
+                                if (data.uwordable) setUwordableItems(data.uwordable);
+                                if (data.uworlded) setUworldedItems(data.uworlded);
+                            }
+                        });
+                        return () => unsubDoc();
+                    }
+                });
+                return () => unsubscribe();
+            }, []);
+
+            useEffect(() => {
+                if (!isDataLoaded) return;
+                localStorage.setItem('usmle_pwa_ultra_v12', JSON.stringify(userStats));
+                localStorage.setItem('usmle_tasks_ultra_v12', JSON.stringify(dailyTasks));
+                localStorage.setItem('usmle_sw_ultra_v12', stopwatchTime.toString());
+                localStorage.setItem('usmle_journal_v12', JSON.stringify(journalEntries));
+                localStorage.setItem('usmle_missions_v12', JSON.stringify(missions));
+                localStorage.setItem('usmle_uwtopics_v12', JSON.stringify(uwTopics));
+                localStorage.setItem('usmle_uwordable_v12', JSON.stringify(uwordableItems));
+                localStorage.setItem('usmle_uworlded_v12', JSON.stringify(uworldedItems));
+
+                if (user && isFirebaseConfigured) {
+                    setDoc(doc(db, "users", user.uid), { 
+                        stats: userStats, tasks: dailyTasks, journal: journalEntries, 
+                        missions: missions, uwTopics: uwTopics, uwordable: uwordableItems, uworlded: uworldedItems, lastUpdated: new Date() 
+                    }, { merge: true }).catch(()=>{});
+                }
+                if (window.lucide) window.lucide.createIcons();
+            }, [userStats, dailyTasks, stopwatchTime, journalEntries, missions, uwTopics, uwordableItems, uworldedItems, user, isDataLoaded]);
+
+            useEffect(() => {
+                if (notification) { const t = setTimeout(() => setNotification(null), 3500); return () => clearTimeout(t); }
+            }, [notification]);
+
+            const [isSwActive, setIsSwActive] = useState(false);
+            const swRef = useRef(null);
+            useEffect(() => {
+                if (isSwActive) swRef.current = setInterval(() => setStopwatchTime(p => p + 1), 1000);
+                else clearInterval(swRef.current);
+                return () => clearInterval(swRef.current);
+            }, [isSwActive]);
+            const formatSw = (s) => { const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60; return `${h > 0 ? h + ':' : ''}${m.toString().padStart(2, '0')}:${sec.toString().padStart(2, '0')}`; };
+
+            const level = Math.floor(userStats.xpTotal / CONFIG.levelThreshold) + 1;
+            const xpInCurrentLevel = userStats.xpTotal % CONFIG.levelThreshold;
+            const levelProg = (xpInCurrentLevel / CONFIG.levelThreshold) * 100;
+            const daysRemaining = Math.max(0, TOTAL_DAYS - userStats.daysElapsed);
+            
+            const timeElapsedPercent = Math.min(1, userStats.daysElapsed / TOTAL_DAYS);
+            const expectedLevel = Math.max(1, Math.floor(CONFIG.estimatedMaxLevel * timeElapsedPercent));
+            const levelDifference = level - expectedLevel;
+
+            const getMood = () => {
+                if (levelDifference >= 5) return { emoji: "🤩", color: "text-emerald-500", text: "أداء أسطوري!" };
+                if (levelDifference >= 2) return { emoji: "😎", color: "text-blue-500", text: "مسيطر على الوضع" };
+                if (levelDifference >= 0) return { emoji: "🙂", color: "text-green-500", text: "ماشي تمام" };
+                if (levelDifference >= -2) return { emoji: "😐", color: "text-yellow-500", text: "شد حيلك شوية" };
+                if (levelDifference >= -5) return { emoji: "😰", color: "text-orange-500", text: "متأخر.. ركز!" };
+                return { emoji: "🤬", color: "text-red-600", text: "وضع خطر جداً!" };
+            };
+            const mood = getMood();
+
+            const bnbPer = ((userStats.pagesRead / CONFIG.totalBnB) * 100).toFixed(1);
+            const uwPer = ((userStats.totalUWDone / CONFIG.totalUW) * 100).toFixed(1);
+            const clinPer = ((userStats.totalClinicalDone / CONFIG.totalClinicalTasks) * 100).toFixed(1);
+
+            // --- UW Topic Handling (3 Clicks) ---
+            const handleUWTopicClick = (sysName, topic) => {
+                const currentStatus = uwTopics[topic.id]?.status || 0;
+                let newTopicState = { ...uwTopics[topic.id] };
+
+                if (currentStatus === 0) {
+                    newTopicState = { status: 1, studyStartDay: userStats.daysElapsed };
+                    playSound('success');
+                    setNotification({ type: 'success', message: 'بدأت مرحلة مذاكرة الموضوع!' });
+                } 
+                else if (currentStatus === 1) {
+                    const daysStudied = userStats.daysElapsed - newTopicState.studyStartDay;
+                    newTopicState = { ...newTopicState, status: 2, solveStartDay: userStats.daysElapsed, finalStudyDays: daysStudied };
+                    playSound('success');
+                    setNotification({ type: 'success', message: 'أنهيت المذاكرة، ابدأ الآن في حل الأسئلة!' });
+                } 
+                else if (currentStatus === 2) {
+                    const daysSolving = userStats.daysElapsed - newTopicState.solveStartDay;
+                    newTopicState = { ...newTopicState, status: 3, finalSolveDays: daysSolving };
+                    
+                    const xpGained = topic.q * CONFIG.xpPerQuestion;
+                    
+                    setUserStats(s => {
+                        let ns = { ...s, xpBalance: s.xpBalance + xpGained, xpTotal: s.xpTotal + xpGained, totalUWDone: s.totalUWDone + topic.q };
+                        if (ns.dailyBet?.active) ns.dailyBet.earnedToday += xpGained;
+                        return ns;
+                    });
+
+                    setUworldedItems(prev => [...prev, { id: Date.now(), text: `${sysName} - ${topic.name}` }]);
+                    
+                    playSound('reward');
+                    if (window.confetti) window.confetti({ particleCount: 150, spread: 80, origin: { y: 0.6 } });
+                    setNotification({ type: 'success', message: `وحش! أنهيت ${topic.q} سؤال وربحت ${xpGained} XP.` });
+                }
+
+                setUwTopics(prev => ({ ...prev, [topic.id]: newTopicState }));
+            };
+
+            const toggleUWSystem = (systemName) => {
+                setExpandedUWSystems(prev => ({ ...prev, [systemName]: !prev[systemName] }));
+            };
+
+            const getUWTopicDisplay = (topic) => {
+                const state = uwTopics[topic.id];
+                if (!state || state.status === 0) return { style: 'bg-white border-slate-200 hover:border-slate-400', icon: 'play-circle', iconColor: 'text-slate-400', text: 'اضغط للبدء' };
+                if (state.status === 1) {
+                    const days = userStats.daysElapsed - state.studyStartDay;
+                    return { style: 'bg-blue-50 border-blue-300', icon: 'book-open', iconColor: 'text-blue-500', text: `⏳ دراسة (${days} أيام)` };
+                }
+                if (state.status === 2) {
+                    const days = userStats.daysElapsed - state.solveStartDay;
+                    return { style: 'bg-orange-50 border-orange-300', icon: 'edit-3', iconColor: 'text-orange-500', text: `درس ${state.finalStudyDays}أيام | 📝 حل (${days} أيام)` };
+                }
+                if (state.status === 3) {
+                    return { style: 'bg-emerald-50 border-emerald-300 opacity-60', icon: 'check-circle', iconColor: 'text-emerald-500', text: `✅ مكتمل` };
+                }
+            };
+
+            // --- Other Actions ---
+            const handleTaskInputChange = (id, val) => {
+                const numVal = parseInt(val) || 0;
+                setDailyTasks(prev => prev.map(t => t.id === id ? { ...t, inputValue: numVal } : t));
+            };
+
+            const toggleTask = (id) => {
+                setDailyTasks(prev => prev.map(t => {
+                    if (t.id === id) {
+                        const next = !t.completed;
+                        if (next) {
+                            playSound('success');
+                            if (window.confetti) {
+                                window.confetti({ particleCount: 100, spread: 70, origin: { y: 0.6 }, colors: ['#3b82f6', '#10b981', '#f59e0b'] });
+                            }
+                        }
+
+                        const val = next ? (t.inputValue || 0) : (t.recordedValue || 0);
+                        let calculatedXP = 0;
+                        if (t.inputType === 'pages') calculatedXP = val * CONFIG.xpPerPage;
+                        else if (t.inputType === 'questions') calculatedXP = val * (t.id === 12 ? CONFIG.xpPerRandomQuestion : CONFIG.xpPerQuestion);
+                        else calculatedXP = t.xp;
+
+                        setUserStats(s => {
+                            let newStats = { ...s };
+                            if (next) { 
+                                newStats.xpBalance += calculatedXP; 
+                                newStats.xpTotal += calculatedXP; 
+                                if (newStats.dailyBet && newStats.dailyBet.active) {
+                                    newStats.dailyBet.earnedToday += calculatedXP;
+                                }
+                            } else { 
+                                newStats.xpBalance = Math.max(0, newStats.xpBalance - calculatedXP); 
+                                newStats.xpTotal = Math.max(0, newStats.xpTotal - calculatedXP); 
+                                if (newStats.dailyBet && newStats.dailyBet.active) {
+                                    newStats.dailyBet.earnedToday = Math.max(0, newStats.dailyBet.earnedToday - calculatedXP);
+                                }
+                            }
+
+                            if (t.inputType === 'pages') newStats.pagesRead = next ? s.pagesRead + val : Math.max(0, s.pagesRead - val);
+                            else if (t.inputType === 'questions') {
+                                if (t.id === 12) newStats.uwSecondPass = next ? (s.uwSecondPass || 0) + val : Math.max(0, (s.uwSecondPass || 0) - val);
+                                else newStats.totalUWDone = next ? s.totalUWDone + val : Math.max(0, s.totalUWDone - val);
+                            }
+                            if (t.category === 'Clinical') newStats.totalClinicalDone = next ? s.totalClinicalDone + 1 : Math.max(0, s.totalClinicalDone - 1);
+                            return newStats;
+                        });
+                        return { ...t, completed: next, recordedValue: next ? val : 0 };
+                    }
+                    return t;
+                }));
+            };
+
+            const acceptDailyBet = () => {
+                if (userStats.xpBalance < 500) {
+                    playSound('error');
+                    setNotification({ type: 'error', message: 'رصيد الـ XP لا يكفي لدخول الرهان! تحتاج إلى 500 XP على الأقل.' });
+                    return;
+                }
+                setUserStats(s => ({
+                    ...s,
+                    xpBalance: s.xpBalance - 500,
+                    dailyBet: { active: true, wager: 500, target: 500, earnedToday: 0 }
+                }));
+                playSound('success');
+                setNotification({ type: 'success', message: 'تم قبول التحدي! خصم 500 XP. ابدأ جمع النقاط!' });
+            };
+
+            const handleResetDay = () => {
+                let isBetActive = userStats.dailyBet?.active;
+                let isBetWon = userStats.dailyBet?.earnedToday >= userStats.dailyBet?.target;
+                let wager = userStats.dailyBet?.wager || 500;
+
+                setUserStats(s => {
+                    let nextStats = { ...s, streak: s.streak + 1, daysElapsed: s.daysElapsed + 1 };
+                    if (isBetActive && isBetWon) {
+                        nextStats.xpBalance += (wager * 2); 
+                    }
+                    nextStats.dailyBet = { active: false, wager: 500, target: 500, earnedToday: 0 }; 
+                    return nextStats;
+                });
+
+                setDailyTasks(INITIAL_TASKS.map(t => ({ ...t, completed: false, inputValue: t.defaultVal || 0, recordedValue: 0 })));
+                setStopwatchTime(0);
+                setIsSwActive(false);
+                setIsResetConfirming(false);
+
+                if (isBetActive) {
+                    if (isBetWon) {
+                        playSound('reward');
+                        if (window.confetti) window.confetti({ particleCount: 300, spread: 120, origin: { y: 0.5 } });
+                        setNotification({ type: 'success', message: `كفو! فزت بالرهان واسترديت ${wager * 2} XP. 🎉` });
+                    } else {
+                        playSound('error');
+                        setNotification({ type: 'error', message: `خسرت رهان اليوم (${wager} XP). عوضها بكرة! 😢` });
+                    }
+                } else {
+                    playSound('reward');
+                    setNotification({ type: 'success', message: 'تم تصفير المهام! يوم جديد سعيد.' });
+                }
+            };
+
+            const hardReset = () => {
+                if (confirm("⚠️ هل تريد مسح كافة البيانات؟")) {
+                    localStorage.clear();
+                    window.location.reload();
+                }
+            };
+
+            const redeemReward = (reward) => {
+                if (userStats.xpBalance >= reward.cost) {
+                    setUserStats(s => ({ ...s, xpBalance: s.xpBalance - reward.cost }));
+                    playSound('reward'); setNotification({ type: 'success', message: `استمتع بـ ${reward.title}!` });
+                } else { playSound('error'); setNotification({ type: 'error', message: 'رصيد الـ XP لا يكفي.' }); }
+            };
+
+            const addNote = () => {
+                if (!noteInput.trim()) return;
+                setJournalEntries([{ id: Date.now(), text: noteInput, date: new Date().toLocaleDateString('ar-EG') }, ...journalEntries]);
+                setNoteInput(""); playSound('success');
+            };
+            const deleteNote = (id) => setJournalEntries(journalEntries.filter(n => n.id !== id));
+
+            const addMission = (type) => {
+                const text = type === 'USMLE' ? missionInputUSMLE : missionInputClinical;
+                if (!text.trim()) return;
+                setMissions([...missions, { id: Date.now(), text, type, status: 0 }]);
+                if (type === 'USMLE') setMissionInputUSMLE(""); else setMissionInputClinical("");
+                playSound('success');
+            };
+
+            const handleMissionClick = (id) => {
+                setMissions(prev => {
+                    const mission = prev.find(m => m.id === id);
+                    if (mission.status === 0) {
+                        playSound('success'); setNotification({ type: 'success', message: 'تمت المراجعة الأولى، باقي مراجعة نهاية الأسبوع.' });
+                        return prev.map(m => m.id === id ? { ...m, status: 1 } : m);
+                    } else if (mission.status === 1) {
+                        playSound('reward'); setNotification({ type: 'success', message: 'تم إنجاز المهمة بالكامل وإزالتها!' });
+                        if (window.confetti) window.confetti({ particleCount: 50, spread: 60, origin: { y: 0.8 } });
+                        
+                        if (mission.type === 'USMLE') {
+                            setUwordableItems(prevU => [...prevU, { id: Date.now(), text: mission.text }]);
+                        }
+                        return prev.filter(m => m.id !== id);
+                    }
+                    return prev;
+                });
+            };
+
+            const deleteUwordableItem = (id) => setUwordableItems(prev => prev.filter(item => item.id !== id));
+            const addUwordableItem = () => {
+                if (!uwordableInput.trim()) return;
+                setUwordableItems([...uwordableItems, { id: Date.now(), text: uwordableInput }]);
+                setUwordableInput(""); playSound('success');
+            };
+
+            const deleteUworldedItem = (id) => setUworldedItems(prev => prev.filter(item => item.id !== id));
+            const addUworldedItem = () => {
+                if (!uworldedInput.trim()) return;
+                setUworldedItems([...uworldedItems, { id: Date.now(), text: uworldedInput }]);
+                setUworldedInput(""); playSound('success');
+            };
+
+            const handleGoogleLoginFunc = async () => {
+                if (!isFirebaseConfigured) { alert("إعدادات Firebase غير موجودة."); return; }
+                try { await signInWithPopup(auth, provider); setNotification({ type: 'success', message: 'تم تسجيل الدخول' }); } 
+                catch (error) { setNotification({ type: 'error', message: 'فشل الدخول' }); }
+            };
+            const handleLogoutFunc = async () => { try { await signOut(auth); setNotification({ type: 'success', message: 'تم الخروج' }); } catch (e) {} };
+            
+            const exportData = () => {
+                const data = { stats: userStats, tasks: dailyTasks, stopwatch: stopwatchTime, journal: journalEntries, missions: missions, uwTopics: uwTopics, uwordable: uwordableItems, uworlded: uworldedItems };
+                const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
+                const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `usmle_backup_${new Date().toISOString().split('T')[0]}.json`;
+                document.body.appendChild(a); a.click(); document.body.removeChild(a);
+                setNotification({ type: 'success', message: 'تم تحميل ملف النسخة الاحتياطية.' });
+            };
+            const importData = (event) => {
+                const file = event.target.files[0]; if (!file) return; const reader = new FileReader();
+                reader.onload = (e) => {
+                    try {
+                        const data = JSON.parse(e.target.result);
+                        if (data.stats) setUserStats({ ...INITIAL_STATS, ...data.stats, dailyBet: data.stats.dailyBet || INITIAL_STATS.dailyBet });
+                        if (data.tasks) setDailyTasks(data.tasks); if (data.stopwatch) setStopwatchTime(data.stopwatch);
+                        if (data.journal) setJournalEntries(data.journal); if (data.missions) setMissions(data.missions);
+                        if (data.uwTopics) setUwTopics(data.uwTopics); if (data.uwordable) setUwordableItems(data.uwordable); if (data.uworlded) setUworldedItems(data.uworlded);
+                        setNotification({ type: 'success', message: 'تمت الاستعادة بنجاح!' }); setShowSettings(false);
+                    } catch (err) { setNotification({ type: 'error', message: 'خطأ في الملف.' }); }
+                };
+                reader.readAsText(file);
+            };
+
+            const REWARDS_LIST = [
+                { title: "سناك خفيف", cost: 300, icon: "coffee" }, { title: "سوشيال ميديا", cost: 500, icon: "smartphone" },
+                { title: "حلقة مسلسل", cost: 1500, icon: "tv" }, { title: "ساعة ألعاب", cost: 2000, icon: "gamepad-2" },
+                { title: "خروجة مع أصحاب", cost: 2500, icon: "users" }, { title: "وجبة مفتوحة", cost: 3500, icon: "pizza" },
+                { title: "يوم أجازة", cost: 10000, icon: "sun" },
+            ];
+
+            return (
+                <div className="max-w-4xl mx-auto px-4 pt-6 pb-40 space-y-8 relative">
+                    {/* Settings Modal */}
+                    {showSettings && (
+                        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
+                            <div className="bg-white p-6 rounded-3xl w-full max-w-sm animate-slide-in shadow-2xl">
+                                <h3 className="text-xl font-bold mb-4 flex items-center gap-2"><i data-lucide="settings"></i> الإعدادات</h3>
+                                <div className="space-y-3">
+                                    {!user ? (
+                                        <button onClick={handleGoogleLoginFunc} className="w-full p-4 bg-white border border-slate-200 rounded-xl flex items-center justify-center gap-2 hover:bg-slate-50 transition-all shadow-sm">
+                                            <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" className="w-5 h-5" alt="Google" />
+                                            <span className="font-bold text-sm text-slate-700">دخول بـ Google للمزامنة</span>
+                                        </button>
+                                    ) : (
+                                        <div className="p-4 bg-slate-50 rounded-xl text-center border border-slate-200">
+                                            <img src={user.photoURL} alt="User" className="w-12 h-12 rounded-full mx-auto mb-2 border-2 border-white shadow-sm" />
+                                            <p className="font-bold text-sm text-slate-800">{user.displayName}</p>
+                                            <button onClick={handleLogoutFunc} className="text-xs text-red-500 font-bold hover:underline">خروج</button>
+                                        </div>
+                                    )}
+                                    <button onClick={exportData} className="w-full p-4 bg-slate-100 rounded-xl flex items-center justify-between hover:bg-slate-200">
+                                        <span className="font-bold text-sm">تصدير بياناتي (Backup)</span>
+                                        <i data-lucide="download" className="w-5 h-5 text-blue-600"></i>
+                                    </button>
+                                    <label className="w-full p-4 bg-slate-100 rounded-xl flex items-center justify-between hover:bg-slate-200 cursor-pointer">
+                                        <span className="font-bold text-sm">استيراد بيانات (Restore)</span>
+                                        <i data-lucide="upload" className="w-5 h-5 text-emerald-600"></i>
+                                        <input type="file" accept=".json" onChange={importData} className="hidden" />
+                                    </label>
+                                    <div className="border-t pt-3 mt-2">
+                                        <button onClick={() => setShowSettings(false)} className="w-full py-3 bg-slate-900 text-white rounded-xl font-bold hover:bg-slate-800">إغلاق</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {notification && (
+                        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-[90] w-full max-w-xs animate-slide-in">
+                            <div className={`p-4 rounded-2xl shadow-2xl flex items-center gap-3 border ${notification.type === 'success' ? 'bg-emerald-600 text-white border-emerald-500' : 'bg-red-600 text-white border-red-500'}`}>
+                                <i data-lucide={notification.type === 'success' ? "check-circle" : "alert-circle"}></i>
+                                <p className="text-xs font-bold leading-tight">{notification.message}</p>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Header */}
+                    <header className="bg-white p-5 rounded-[2rem] shadow-sm border border-slate-100 flex items-center justify-between gap-4 sticky top-4 z-40">
+                        <div className="flex items-center gap-3">
+                            <div className="relative">
+                                <div className="w-14 h-14 bg-slate-100 rounded-2xl flex items-center justify-center text-3xl shadow-inner border border-slate-200 animate-bounce-slow">{mood.emoji}</div>
+                                <div className={`absolute -bottom-2 -right-2 px-2 py-0.5 rounded-lg text-[8px] font-black text-white ${levelDifference >= 0 ? 'bg-emerald-500' : 'bg-red-500'}`}>{levelDifference > 0 ? '+' + levelDifference : levelDifference}</div>
+                            </div>
+                            <div>
+                                <h1 className="text-lg font-black text-slate-800 leading-tight">Command Center</h1>
+                                <div className="flex flex-col mt-1.5">
+                                    <div className="flex items-center gap-2 mb-1">
+                                        <span className="text-xs font-black text-blue-700">المستوى {level}</span>
+                                        <div className="flex items-center gap-1 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-100 shadow-sm">
+                                            <i data-lucide="zap" className="w-3 h-3 text-amber-500 fill-amber-500"></i>
+                                            <span className="font-mono text-[10px] font-black text-amber-700">{userStats.xpBalance} متاح</span>
+                                        </div>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                        <div className="w-32 h-2.5 bg-slate-200 rounded-full overflow-hidden relative shadow-inner"><div className="h-full bg-blue-500 transition-all duration-700" style={{width: `${levelProg}%`}}></div></div>
+                                        <span className="text-[9px] font-bold text-slate-500">{xpInCurrentLevel} / {CONFIG.levelThreshold} XP</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div className="flex items-center gap-4 text-left">
+                            <button onClick={() => setShowSettings(true)} className="p-2 bg-slate-100 rounded-full text-slate-400 hover:text-blue-500 transition-colors relative">
+                                <i data-lucide="settings" className="w-5 h-5"></i>
+                                {!isFirebaseConfigured && <span className="absolute top-1 right-1 w-2 h-2 bg-red-500 rounded-full"></span>}
+                            </button>
+                        </div>
+                    </header>
+
+                    {/* Countdown Timer */}
+                    <CountdownTimer targetDate={CONFIG.targetDate} />
+
+                    {/* Timeline & Mood Section */}
+                    <section className="bg-slate-900 text-white p-6 rounded-[2rem] shadow-lg relative overflow-hidden">
+                        <div className="relative z-10">
+                            <div className="flex justify-between items-end mb-2">
+                                <div>
+                                    <p className="text-xs text-slate-400 font-bold mb-1">تحليل الأداء</p>
+                                    <h2 className={`text-xl font-black flex items-center gap-2 ${mood.color}`}>{mood.text}</h2>
+                                </div>
+                                <div className="text-left">
+                                    <p className="text-[10px] text-slate-400">المتوقع</p>
+                                    <p className="text-xl font-bold text-blue-400">Lvl {expectedLevel}</p>
+                                </div>
+                            </div>
+                            <div className="w-full bg-slate-800 rounded-full h-3 relative mt-2 overflow-hidden">
+                                <div className="absolute top-0 right-0 h-full bg-slate-600 w-full" style={{width: `${(expectedLevel/CONFIG.estimatedMaxLevel)*100}%`, opacity: 0.3}}></div>
+                                <div className={`absolute top-0 right-0 h-full transition-all duration-1000 ${levelDifference >= 0 ? 'bg-emerald-500' : 'bg-red-500'}`} style={{width: `${Math.min(100, (level/CONFIG.estimatedMaxLevel)*100)}%`}}></div>
+                            </div>
+                        </div>
+                    </section>
+
+                    {/* رهان اليوم */}
+                    <section className={`p-6 rounded-[2rem] shadow-sm border transition-all ${userStats.dailyBet?.active ? 'bg-slate-900 text-white border-slate-800' : 'bg-amber-50 border-amber-200'}`}>
+                        <div className="flex items-center gap-2 mb-4">
+                            <i data-lucide="target" className={`w-6 h-6 ${userStats.dailyBet?.active ? 'text-blue-400' : 'text-amber-500'}`}></i>
+                            <h3 className={`text-lg font-black ${userStats.dailyBet?.active ? 'text-white' : 'text-amber-800'}`}>رهان اليوم (تحدي النقاط)</h3>
+                        </div>
+                        
+                        {!userStats.dailyBet?.active ? (
+                            <div>
+                                <p className="text-sm font-bold text-amber-900 mb-2">هل أنت مستعد للتحدي؟ 🔥</p>
+                                <p className="text-xs text-amber-700 mb-4 leading-relaxed">راهن بـ 500 XP الآن. إذا جمعت 500 XP من مهامك خلال اليوم، ستربح 1000 XP مضاعفة! وإذا انتهى اليوم ولم تفعل... ستخسر الرهان.</p>
+                                <button onClick={acceptDailyBet} className="w-full bg-amber-500 text-white font-black py-3 rounded-xl hover:bg-amber-600 transition-colors shadow-md active:scale-95">
+                                    قبول الرهان (خصم 500 XP)
+                                </button>
+                            </div>
+                        ) : (
+                            <div>
+                                <div className="flex justify-between items-end mb-2">
+                                    <p className="text-xs font-bold text-slate-300">تقدم التحدي</p>
+                                    <p className="text-sm font-black text-amber-400">{userStats.dailyBet.earnedToday} <span className="text-[10px] text-slate-400">/ {userStats.dailyBet.target} XP</span></p>
+                                </div>
+                                <div className="w-full bg-slate-800 rounded-full h-4 mb-3 overflow-hidden shadow-inner">
+                                    <div className={`h-full transition-all duration-700 ${userStats.dailyBet.earnedToday >= userStats.dailyBet.target ? 'bg-emerald-500' : 'bg-amber-500'}`} style={{ width: `${Math.min(100, (userStats.dailyBet.earnedToday / userStats.dailyBet.target) * 100)}%` }}></div>
+                                </div>
+                                {userStats.dailyBet.earnedToday >= userStats.dailyBet.target ? (
+                                    <p className="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
+                                        <i data-lucide="check-circle" className="w-4 h-4"></i> أنجزت التحدي! قم بـ "تصفير اليوم" لاستلام الجائزة المضاعفة.
+                                    </p>
+                                ) : (
+                                    <p className="text-xs font-bold text-slate-400 flex items-center gap-1.5">
+                                        <i data-lucide="clock" className="w-4 h-4"></i> التحدي مستمر، ركز واجمع النقاط!
+                                    </p>
+                                )}
+                            </div>
+                        )}
+                    </section>
+
+                    {/* Stats Grid */}
+                    <section className="grid grid-cols-1 md:grid-cols-3 gap-4 text-right">
+                        <div className="bg-white p-5 rounded-[2rem] border border-slate-100 shadow-sm relative overflow-hidden">
+                            <div className="flex justify-between items-end mb-1">
+                                <p className="text-[10px] font-black text-orange-500 uppercase tracking-widest">UWorld</p>
+                                <span className="text-[9px] font-bold text-orange-400 bg-orange-50 px-2 py-0.5 rounded-full">Pass 2: {userStats.uwSecondPass || 0}</span>
+                            </div>
+                            <p className="text-2xl font-black">{userStats.totalUWDone} <span className="text-xs font-normal text-slate-400">/ {CONFIG.totalUW}</span></p>
+                            <div className="w-full h-2 bg-slate-50 rounded-full mt-3 overflow-hidden"><div className="h-full bg-orange-500 transition-all duration-700" style={{width: `${(userStats.totalUWDone / CONFIG.totalUW) * 100}%`}}></div></div>
+                        </div>
+                        <div className="bg-white p-5 rounded-[2rem] border border-slate-100 shadow-sm">
+                            <p className="text-[10px] font-black text-emerald-500 mb-1 uppercase tracking-widest">BnB</p>
+                            <p className="text-2xl font-black">{userStats.pagesRead} <span className="text-xs font-normal text-slate-400">/ {CONFIG.totalBnB}</span></p>
+                            <div className="w-full h-2 bg-slate-50 rounded-full mt-3 overflow-hidden"><div className="h-full bg-emerald-500 transition-all duration-700" style={{width: `${(userStats.pagesRead / CONFIG.totalBnB) * 100}%`}}></div></div>
+                        </div>
+                        <div className="bg-white p-5 rounded-[2rem] border border-blue-100 shadow-sm">
+                            <p className="text-[10px] font-black text-blue-600 mb-1 uppercase tracking-widest">الكلينيكال</p>
+                            <p className="text-2xl font-black">{clinPer}%</p>
+                            <div className="w-full h-2 bg-slate-50 rounded-full mt-3 overflow-hidden"><div className="h-full bg-blue-600 transition-all duration-1000" style={{width: `${clinPer}%`}}></div></div>
+                        </div>
+                    </section>
+
+                    {/* --- UWORLD MODULES TRACKER --- */}
+                    <section className="bg-white p-6 rounded-[2rem] shadow-md border border-orange-200">
+                        <div className="flex items-center justify-between mb-4">
+                            <h2 className="text-xl font-black flex items-center gap-2 text-orange-600">
+                                <i data-lucide="layers"></i> خطة UWorld التفصيلية
+                            </h2>
+                            <span className="text-xs font-bold bg-orange-100 text-orange-700 px-3 py-1 rounded-full">{userStats.totalUWDone} / {CONFIG.totalUW}</span>
+                        </div>
+                        <p className="text-[10px] text-slate-500 mb-4 leading-relaxed">
+                            اختر النظام للبدء. <strong>الضغطة 1:</strong> بداية الدراسة (يعد الأيام). <strong>الضغطة 2:</strong> بداية الحل. <strong>الضغطة 3:</strong> إنهاء وحصد الـ XP وتحويله لقسم UWORLDED.
+                        </p>
+
+                        <div className="space-y-3">
+                            {UWORLD_DATA.map((sys, idx) => (
+                                <div key={idx} className="border border-slate-200 rounded-2xl overflow-hidden">
+                                    <button 
+                                        onClick={() => toggleUWSystem(sys.system)}
+                                        className="w-full bg-slate-50 p-4 flex items-center justify-between hover:bg-slate-100 transition-colors"
+                                    >
+                                        <div className="flex items-center gap-3">
+                                            <i data-lucide={expandedUWSystems[sys.system] ? "chevron-down" : "chevron-left"} className="w-5 h-5 text-slate-400"></i>
+                                            <span className="font-bold text-sm text-slate-800 text-right">{sys.system}</span>
+                                        </div>
+                                        <span className="text-[10px] font-black text-slate-500 bg-white px-2 py-1 rounded-lg border">{sys.total} Qs</span>
+                                    </button>
+                                    
+                                    {expandedUWSystems[sys.system] && (
+                                        <div className="p-3 bg-white space-y-2">
+                                            {sys.topics.map(topic => {
+                                                const disp = getUWTopicDisplay(topic);
+                                                return (
+                                                    <div key={topic.id} className={`flex flex-col sm:flex-row items-start sm:items-center justify-between p-3 rounded-xl border transition-all ${disp.style}`}>
+                                                        <div className="flex items-center gap-3 mb-2 sm:mb-0">
+                                                            <div className="bg-white/50 p-1.5 rounded-lg border shadow-sm">
+                                                                <span className="text-[10px] font-black text-slate-600">{topic.q} Qs</span>
+                                                            </div>
+                                                            <span className="text-xs font-bold text-slate-700 text-right leading-tight">{topic.name}</span>
+                                                        </div>
+                                                        <button 
+                                                            onClick={() => handleUWTopicClick(sys.system, topic)}
+                                                            className={`shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white shadow-sm border text-[10px] font-black transition-transform active:scale-95 hover:shadow-md ${disp.iconColor}`}
+                                                        >
+                                                            <i data-lucide={disp.icon} className="w-4 h-4"></i>
+                                                            {disp.text}
+                                                        </button>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    )}
+                                </div>
+                            ))}
+                        </div>
+                    </section>
+
+                    {/* Daily Tasks */}
+                    <section className="space-y-4">
+                        <div className="flex items-center justify-between px-2">
+                            <h2 className="text-xl font-bold flex items-center gap-2 text-slate-800"><i data-lucide="calendar-days" className="text-blue-600"></i> المهام اليومية</h2>
+                            {!isResetConfirming ? (
+                                <button onClick={() => setIsResetConfirming(true)} className="bg-blue-600 text-white px-5 py-3 rounded-2xl font-black text-xs hover:bg-blue-700 shadow-lg">تصفير اليوم</button>
+                            ) : (
+                                <div className="flex items-center gap-2 animate-pulse">
+                                    <button onClick={handleResetDay} className="bg-red-500 text-white px-4 py-2 rounded-xl text-[10px] font-black shadow-md">تأكيد إنهاء اليوم؟</button>
+                                    <button onClick={() => setIsResetConfirming(false)} className="bg-slate-200 text-slate-600 px-4 py-2 rounded-xl text-[10px] font-black">إلغاء</button>
+                                </div>
+                            )}
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            {dailyTasks.map(task => (
+                                <div key={task.id} className={`flex flex-col gap-2 p-5 rounded-[2rem] border transition-all text-right group ${task.completed ? 'bg-slate-100 border-slate-200 opacity-75' : 'bg-white border-slate-200 hover:border-blue-300 shadow-sm'}`}>
+                                    <div className="flex items-center gap-4">
+                                        <button onClick={() => toggleTask(task.id)} className={`shrink-0 transition-transform active:scale-90 ${task.completed ? 'text-emerald-500' : 'text-slate-300'}`}>
+                                            <i data-lucide={task.completed ? "check-circle" : "circle"} className="w-8 h-8"></i>
+                                        </button>
+                                        <div className="flex-1 text-right">
+                                            <span className={`text-[8px] font-black uppercase tracking-widest px-2 py-0.5 rounded-md mb-1 inline-block ${task.category === 'USMLE' ? 'bg-blue-100 text-blue-600' : task.category === 'Clinical' ? 'bg-purple-100 text-purple-600' : 'bg-orange-100 text-orange-600'}`}>{task.category}</span>
+                                            <h4 className={`font-black text-sm leading-tight ${task.completed ? 'text-slate-400 line-through' : 'text-slate-800'}`}>{task.title}</h4>
+                                            <p className="text-[10px] text-slate-400 mt-0.5">{task.goal}</p>
+                                        </div>
+                                    </div>
+                                    {task.inputType && !task.completed && (
+                                        <div className="flex items-center gap-2 mt-2 mr-12">
+                                            <span className="text-[10px] font-bold text-slate-500">{task.inputType === 'pages' ? 'عدد الصفحات:' : 'عدد الأسئلة:'}</span>
+                                            <input type="number" value={task.inputValue} onChange={(e) => handleTaskInputChange(task.id, e.target.value)} className="w-16 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-center text-sm font-bold focus:outline-none focus:border-blue-400" />
+                                        </div>
+                                    )}
+                                    {task.inputType && task.completed && (
+                                        <div className="flex items-center gap-1 mt-1 mr-12 text-[10px] font-bold text-emerald-600">
+                                            <i data-lucide="check" className="w-3 h-3"></i><span>تم احتساب {task.recordedValue}</span>
+                                        </div>
+                                    )}
+                                </div>
+                            ))}
+                        </div>
+                    </section>
+
+                    {/* Missions Section */}
+                    <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div className="bg-white p-6 rounded-[2rem] shadow-sm border border-slate-100">
+                            <h3 className="text-lg font-black flex items-center gap-2 mb-4 text-blue-600"><i data-lucide="target" className="w-5 h-5"></i> مهام تراكمية USMLE</h3>
+                            <div className="flex gap-2 mb-4">
+                                <input value={missionInputUSMLE} onChange={e => setMissionInputUSMLE(e.target.value)} placeholder="أضف مهمة..." className="w-full p-3 rounded-xl bg-slate-50 border border-slate-200 text-sm focus:outline-none focus:border-blue-400" />
+                                <button onClick={() => addMission('USMLE')} className="bg-blue-600 text-white px-4 rounded-xl hover:bg-blue-700 flex items-center justify-center shrink-0"><i data-lucide="plus" className="w-5 h-5"></i></button>
+                            </div>
+                            <div className="space-y-2 max-h-48 overflow-y-auto custom-scrollbar pr-1">
+                                {missions.filter(m => m.type === 'USMLE').length === 0 && <p className="text-center text-xs text-slate-300">لا توجد مهام حالياً.</p>}
+                                {missions.filter(m => m.type === 'USMLE').map(m => (
+                                    <button key={m.id} onClick={() => handleMissionClick(m.id)} className={`w-full text-right p-3 rounded-xl border flex items-center justify-between transition-all ${m.status === 0 ? 'bg-slate-50 border-slate-200 hover:border-blue-300' : 'bg-amber-50 border-amber-200 hover:border-amber-300'}`}>
+                                        <div className="flex items-center gap-3">
+                                            <i data-lucide={m.status === 0 ? 'circle' : 'clock'} className={`w-5 h-5 ${m.status === 0 ? 'text-slate-400' : 'text-amber-500'}`}></i>
+                                            <span className={`text-sm font-bold ${m.status === 0 ? 'text-slate-700' : 'text-amber-700 line-through'}`}>{m.text}</span>
+                                        </div>
+                                        {m.status === 1 && <span className="text-[9px] font-black text-amber-600 bg-amber-100 px-2 py-1 rounded-md shrink-0">مراجعة أسبوعية</span>}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+
+                        <div className="bg-white p-6 rounded-[2rem] shadow-sm border border-slate-100">
+                            <h3 className="text-lg font-black flex items-center gap-2 mb-4 text-purple-600"><i data-lucide="stethoscope" className="w-5 h-5"></i> مهام تراكمية Clinical</h3>
+                            <div className="flex gap-2 mb-4">
+                                <input value={missionInputClinical} onChange={e => setMissionInputClinical(e.target.value)} placeholder="أضف مهمة..." className="w-full p-3 rounded-xl bg-slate-50 border border-slate-200 text-sm focus:outline-none focus:border-purple-400" />
+                                <button onClick={() => addMission('Clinical')} className="bg-purple-600 text-white px-4 rounded-xl hover:bg-purple-700 flex items-center justify-center shrink-0"><i data-lucide="plus" className="w-5 h-5"></i></button>
+                            </div>
+                            <div className="space-y-2 max-h-48 overflow-y-auto custom-scrollbar pr-1">
+                                {missions.filter(m => m.type === 'Clinical').length === 0 && <p className="text-center text-xs text-slate-300">لا توجد مهام حالياً.</p>}
+                                {missions.filter(m => m.type === 'Clinical').map(m => (
+                                    <button key={m.id} onClick={() => handleMissionClick(m.id)} className={`w-full text-right p-3 rounded-xl border flex items-center justify-between transition-all ${m.status === 0 ? 'bg-slate-50 border-slate-200 hover:border-purple-300' : 'bg-amber-50 border-amber-200 hover:border-amber-300'}`}>
+                                        <div className="flex items-center gap-3">
+                                            <i data-lucide={m.status === 0 ? 'circle' : 'clock'} className={`w-5 h-5 ${m.status === 0 ? 'text-slate-400' : 'text-amber-500'}`}></i>
+                                            <span className={`text-sm font-bold ${m.status === 0 ? 'text-slate-700' : 'text-amber-700 line-through'}`}>{m.text}</span>
+                                        </div>
+                                        {m.status === 1 && <span className="text-[9px] font-black text-amber-600 bg-amber-100 px-2 py-1 rounded-md shrink-0">مراجعة أسبوعية</span>}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    </section>
+
+                    {/* UWORDABLE & UWORLDED Sections */}
+                    <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        {/* UWORDABLE Section */}
+                        <div className="bg-white p-6 rounded-[2rem] shadow-sm border border-slate-100">
+                            <div className="flex items-center justify-between mb-4">
+                                <h3 className="text-lg font-black flex items-center gap-2 text-orange-600">
+                                    <i data-lucide="layers" className="w-5 h-5"></i> UWORDABLE
+                                </h3>
+                                <span className="text-[10px] text-slate-400 font-bold bg-slate-50 px-3 py-1 rounded-lg">مهام USMLE جاهزة</span>
+                            </div>
+
+                            <div className="flex gap-2 mb-4">
+                                <input value={uwordableInput} onChange={e => setUwordableInput(e.target.value)} placeholder="أضف موضوعاً يدوياً..." className="w-full p-3 rounded-xl bg-orange-50/50 border border-orange-200 text-sm focus:outline-none focus:border-orange-400" />
+                                <button onClick={addUwordableItem} className="bg-orange-500 text-white px-4 rounded-xl hover:bg-orange-600 flex items-center justify-center shrink-0 shadow-sm"><i data-lucide="plus" className="w-5 h-5"></i></button>
+                            </div>
+
+                            <div className="space-y-2 max-h-48 overflow-y-auto custom-scrollbar pr-1">
+                                {uwordableItems.length === 0 && <p className="text-center text-xs text-slate-300 py-2">لا توجد مواضيع جاهزة حالياً.</p>}
+                                {uwordableItems.map(item => (
+                                    <div key={item.id} className="w-full text-right p-3 rounded-xl border bg-orange-50 border-orange-200 flex items-center justify-between group">
+                                        <div className="flex items-center gap-3">
+                                            <i data-lucide="check-square" className="w-5 h-5 text-orange-500"></i>
+                                            <span className="text-sm font-bold text-orange-900">{item.text}</span>
+                                        </div>
+                                        <button onClick={() => deleteUwordableItem(item.id)} className="text-red-300 hover:text-red-500 p-2 transition-colors rounded-lg hover:bg-red-50" title="حذف">
+                                            <i data-lucide="trash-2" className="w-4 h-4"></i>
+                                        </button>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+
+                        {/* UWORLDED Section */}
+                        <div className="bg-white p-6 rounded-[2rem] shadow-sm border border-slate-100">
+                            <div className="flex items-center justify-between mb-4">
+                                <h3 className="text-lg font-black flex items-center gap-2 text-teal-600">
+                                    <i data-lucide="check-circle" className="w-5 h-5"></i> UWORLDED
+                                </h3>
+                                <span className="text-[10px] text-slate-400 font-bold bg-slate-50 px-3 py-1 rounded-lg">مواضيع تم حلها</span>
+                            </div>
+
+                            <div className="flex gap-2 mb-4">
+                                <input value={uworldedInput} onChange={e => setUworldedInput(e.target.value)} placeholder="أضف موضوعاً يدوياً..." className="w-full p-3 rounded-xl bg-teal-50/50 border border-teal-200 text-sm focus:outline-none focus:border-teal-400" />
+                                <button onClick={addUworldedItem} className="bg-teal-500 text-white px-4 rounded-xl hover:bg-teal-600 flex items-center justify-center shrink-0 shadow-sm"><i data-lucide="plus" className="w-5 h-5"></i></button>
+                            </div>
+
+                            <div className="space-y-2 max-h-48 overflow-y-auto custom-scrollbar pr-1">
+                                {uworldedItems.length === 0 && <p className="text-center text-xs text-slate-300 py-2">لا توجد مواضيع حالياً.</p>}
+                                {uworldedItems.map(item => (
+                                    <div key={item.id} className="w-full text-right p-3 rounded-xl border bg-teal-50 border-teal-200 flex items-center justify-between group">
+                                        <div className="flex items-center gap-3">
+                                            <i data-lucide="check-circle" className="w-5 h-5 text-teal-500"></i>
+                                            <span className="text-sm font-bold text-teal-900">{item.text}</span>
+                                        </div>
+                                        <button onClick={() => deleteUworldedItem(item.id)} className="text-red-300 hover:text-red-500 p-2 transition-colors rounded-lg hover:bg-red-50" title="حذف">
+                                            <i data-lucide="trash-2" className="w-4 h-4"></i>
+                                        </button>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    </section>
+
+                    {/* Journal */}
+                    <section className="bg-white p-6 rounded-[2rem] shadow-sm border border-slate-100">
+                        <h3 className="text-lg font-black flex items-center gap-2 mb-4 text-slate-800"><i data-lucide="book" className="text-purple-500"></i> مذكرات الكفاح</h3>
+                        <div className="flex gap-2 mb-4">
+                            <textarea value={noteInput} onChange={(e) => setNoteInput(e.target.value)} placeholder="اكتب مشاعرك هنا..." className="w-full p-3 rounded-xl bg-slate-50 border border-slate-200 text-sm focus:outline-none focus:border-purple-400 min-h-[60px]"></textarea>
+                            <button onClick={addNote} className="bg-purple-600 text-white p-3 rounded-xl self-end hover:bg-purple-700"><i data-lucide="send" className="w-5 h-5"></i></button>
+                        </div>
+                        <div className="space-y-3 max-h-40 overflow-y-auto custom-scrollbar">
+                            {journalEntries.length === 0 && <p className="text-center text-xs text-slate-300">لا توجد مذكرات.</p>}
+                            {journalEntries.map(note => (
+                                <div key={note.id} className="bg-slate-50 p-3 rounded-xl border border-slate-100 relative group">
+                                    <p className="text-xs text-slate-600 whitespace-pre-wrap">{note.text}</p>
+                                    <div className="flex justify-between items-center mt-2"><span className="text-[10px] text-slate-400 font-bold">{note.date}</span><button onClick={() => deleteNote(note.id)} className="text-red-300 hover:text-red-500"><i data-lucide="trash-2" className="w-3 h-3"></i></button></div>
+                                </div>
+                            ))}
+                        </div>
+                    </section>
+
+                    {/* Stopwatch */}
+                    <section className="bg-slate-900 text-white p-8 rounded-[2.5rem] shadow-xl overflow-hidden relative border-b-8 border-blue-600">
+                        <div className="relative z-10 flex flex-col md:flex-row items-center justify-between gap-6">
+                            <div className="text-right">
+                                <h3 className="text-blue-400 font-black text-xl mb-1 flex items-center gap-2"><i data-lucide="timer"></i> Stopwatch</h3>
+                                <p className="text-slate-400 text-[10px] italic font-bold">تتبع وقت مذاكرتك الفعلي</p>
+                            </div>
+                            <div className="text-7xl font-black font-mono tracking-tighter tabular-nums stopwatch-glow">{formatSw(stopwatchTime)}</div>
+                            <div className="flex items-center gap-3">
+                                <button onClick={() => setIsSwActive(!isSwActive)} className={`w-16 h-16 rounded-full flex items-center justify-center transition-all shadow-lg active:scale-95 ${isSwActive ? 'bg-amber-500 shadow-amber-500/20' : 'bg-emerald-500 shadow-emerald-500/20 hover:scale-105'}`}>
+                                    <i data-lucide={isSwActive ? "pause" : "play"} className="fill-white w-8 h-8"></i>
+                                </button>
+                                <button onClick={() => { setStopwatchTime(0); setIsSwActive(false); }} className="w-12 h-12 bg-slate-800 rounded-full flex items-center justify-center hover:bg-slate-700 transition-colors"><i data-lucide="rotate-ccw" className="w-6 h-6"></i></button>
+                            </div>
+                        </div>
+                    </section>
+
+                    {/* Rewards */}
+                    <section className="bg-white p-8 rounded-[3rem] border border-slate-100 shadow-sm mb-12">
+                        <div className="flex items-center justify-between mb-6">
+                            <h3 className="text-xl font-black flex items-center gap-2"><i data-lucide="shopping-bag" className="text-yellow-500"></i> المكافآت</h3>
+                            <div className="flex items-center gap-1 bg-amber-50 px-3 py-1 rounded-full border border-amber-200"><i data-lucide="zap" className="w-3.5 h-3.5 text-amber-500 fill-amber-500"></i><span className="font-black text-amber-700 text-xs">{userStats.xpBalance} XP متوفر</span></div>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            {REWARDS_LIST.map((reward, i) => {
+                                const canAfford = userStats.xpBalance >= reward.cost;
+                                return (
+                                    <div key={i} className={`flex items-center justify-between p-5 rounded-3xl border transition-all ${canAfford ? 'bg-white border-blue-200 shadow-sm' : 'bg-slate-50 border-slate-100 opacity-60'}`}>
+                                        <div className="flex items-center gap-3 text-right">
+                                            <div className={`p-3 rounded-2xl ${canAfford ? 'bg-blue-600 text-white' : 'bg-slate-200 text-slate-400'}`}><i data-lucide={reward.icon}></i></div>
+                                            <div><p className="font-bold text-sm">{reward.title}</p><p className="text-[10px] text-slate-400 font-bold">{reward.cost} XP</p></div>
+                                        </div>
+                                        <button onClick={() => redeemReward(reward)} disabled={!canAfford} className={`px-4 py-2 rounded-xl text-[10px] font-black active:scale-95 ${canAfford ? 'bg-emerald-500 text-white hover:bg-emerald-600 shadow-md' : 'bg-slate-200 text-slate-400'}`}>استبدال</button>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </section>
+
+                    {/* Footer */}
+                    <footer className="fixed bottom-6 left-0 right-0 px-4 z-40 pointer-events-none">
+                        <div className="bg-white/95 backdrop-blur-md border border-slate-200 px-8 py-4 rounded-full shadow-2xl flex items-center justify-between max-w-lg mx-auto pointer-events-auto border border-white/50">
+                            <div className="text-center"><p className="text-[8px] text-slate-400 font-black uppercase tracking-tighter">اليوم</p><p className="font-black text-emerald-600 text-lg leading-none">{dailyTasks.filter(t=>t.completed).length}/{dailyTasks.length}</p></div>
+                            <div className="h-10 w-px bg-slate-200 mx-2"></div>
+                            <div className="text-center"><p className="text-[8px] text-slate-400 font-black uppercase tracking-tighter">متبقي</p><p className="font-black text-blue-600 text-lg leading-none">{daysRemaining} يوم</p></div>
+                            <div className="h-10 w-px bg-slate-200 mx-2"></div>
+                            <div className="text-center"><p className="text-[8px] text-slate-400 font-black uppercase tracking-tighter">XP</p><p className="font-black text-amber-600 text-lg leading-none">{userStats.xpBalance}</p></div>
+                        </div>
+                    </footer>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+    
+    <script>
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./sw.js')
+            .then(reg => console.log('Service Worker Registered Successfully!'))
+            .catch(err => console.log('Service Worker Registration Failed:', err));
+        });
+      }
+    </script>
+</body>
+</html>
